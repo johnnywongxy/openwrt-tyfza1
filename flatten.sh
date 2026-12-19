@@ -128,5 +128,9 @@ $VERSION.
 MSG
 perl -c "$OUT/scripts/feeds" >/dev/null
 for script in "$HELPERS"/scripts/*.sh "$HELPERS"/port/scripts/*.sh; do sh -n "$script"; done
+# Parsing every Makefile through the top level; missing feeds stop it later,
+# a syntax error in an edited Makefile shows up here.
+parse_errors=$(cd "$OUT" && make -n 2>&1 | grep -E "recipe commences|missing separator|extraneous text" || true)
+[ -z "$parse_errors" ] || { printf '%s\n' "$parse_errors" >&2; exit 1; }
 echo "Created $OUT"
 git -C "$OUT" show --stat --format='%h %s' HEAD | tail -n 3

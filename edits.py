@@ -41,11 +41,18 @@ replace_once(image,
              "  DEVICE_PACKAGES := kmod-rtl-ax-ap tyfza1-pon-control",
              "  DEVICE_PACKAGES := tyfza1-runtime-firmware kmod-rtl-ax-ap tyfza1-pon-control")
 
-# --- package/Makefile: the kmod repository hook needs the helper directory ---
+# --- package/Makefile: the kmod repository hook inside the install recipe needs
+# the helper directory. The default must stay outside the recipe. ---
+package_makefile = (tree / "package/Makefile").read_text(encoding="utf-8")
+hook = "ifneq ($(TYFZA1_PROJECT),)\n\tsh \"$(TYFZA1_PROJECT)/scripts/embed_kmods.sh\""
+if package_makefile.count(hook) != 1:
+    raise SystemExit("package/Makefile: the port's kmod repository hook changed")
 replace_once(tree / "package/Makefile",
-             "ifneq ($(TYFZA1_PROJECT),)\n",
-             f"TYFZA1_PROJECT ?= {HELPERS}\n"
-             "ifneq ($(TYFZA1_PROJECT),)\n")
+             "curdir:=package\n",
+             "curdir:=package\n"
+             "\n"
+             "# FIT signing and the embedded kmod repository helpers live inside this tree.\n"
+             f"TYFZA1_PROJECT ?= {HELPERS}\n")
 
 # --- scripts/feeds: the feeds are separate repositories, so their patches are
 # reapplied after every update instead of being committed ---
