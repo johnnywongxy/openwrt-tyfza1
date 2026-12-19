@@ -116,7 +116,9 @@ chmod 755 "$HELPERS/scripts/apply-feed-patches.sh" "$HELPERS/scripts/prepare-sig
 python3 "$GEN/edits.py" "$OUT" "$BASE" "$PORT_COMMIT" "$VERSION"
 PORT_SHORT=$(printf '%s' "$PORT_COMMIT" | cut -c1-10)
 
-git -C "$OUT" add -A
+# OpenWrt's .gitignore also matches files it tracks itself; nothing on disk
+# may stay outside the commit.
+git -C "$OUT" add -A --force
 git -C "$OUT" commit -q -F - <<MSG
 OpenWrt $BASE with PonWRT-TYFZA1 $PORT_SHORT applied as a buildable tree
 
@@ -126,6 +128,8 @@ patches, the rtl9617c target overlay, the three tyfza1 packages, core
 package patches, luci-theme-argon and the pinned feeds. PonWRT-TYFZA1
 $VERSION.
 MSG
+leftover=$(git -C "$OUT" status --porcelain --ignored | grep -v '^!! \.git/' || true)
+[ -z "$leftover" ] || { printf '%s\n' "$leftover" >&2; exit 1; }
 perl -c "$OUT/scripts/feeds" >/dev/null
 for script in "$HELPERS"/scripts/*.sh "$HELPERS"/port/scripts/*.sh; do sh -n "$script"; done
 # Parsing every Makefile through the top level; missing feeds stop it later,

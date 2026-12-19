@@ -28,8 +28,11 @@ else
     git -C "$PUB" checkout -q -B master FETCH_HEAD
     git -C "$PUB" rm -rq --ignore-unmatch .
 fi
-rsync -a --exclude .git "$WORK/" "$PUB/"
-git -C "$PUB" add -A
+# Take the files of the generated commit itself rather than copying the
+# directory: OpenWrt's .gitignore also matches files OpenWrt tracks, and a
+# tree that has been built holds its outputs next to the sources.
+git -C "$WORK" archive --format=tar HEAD | tar -x -C "$PUB"
+git -C "$PUB" add -A --force
 if git -C "$PUB" diff --cached --quiet; then
     echo "No changes: $(git -C "$PUB" log --format='%h %s' -1 | cut -c1-90)"
     exit 0
