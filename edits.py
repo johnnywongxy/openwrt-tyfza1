@@ -1,0 +1,128 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-2.0-only
+"""Apply the maintained edits to the flattened tree and write its seed config.
+
+Usage: edits.py <tree> <openwrt-commit> <port-commit> <version>
+Every replacement below must match exactly once, so a changed upstream file
+stops the generator instead of producing a silently different tree.
+"""
+import re
+import sys
+from pathlib import Path
+
+tree = Path(sys.argv[1])
+port_commit, version = sys.argv[3], sys.argv[4]
+target = tree / "target/linux/rtl9617c"
+helpers = target / "tyfza1-port"
+HELPERS = "$(TOPDIR)/target/linux/rtl9617c/tyfza1-port"
+
+
+def replace_once(path, old, new):
+    text = path.read_text(encoding="utf-8")
+    found = text.count(old)
+    if found != 1:
+        raise SystemExit(f"{path}: expected one occurrence of {old!r}, found {found}")
+    path.write_text(text.replace(old, new), encoding="utf-8")
+
+
+# --- image Makefile: helpers and signing keys inside the tree, firmware package ---
+image = target / "image/Makefile"
+replace_once(image,
+             "TYFZA1_PROJECT ?= $(abspath $(TOPDIR)/../..)\n",
+             f"TYFZA1_PROJECT ?= {HELPERS}\n")
+replace_once(image,
+             "TYFZA1_SIGNING_KEYS ?= $(TYFZA1_PROJECT)/evidence/rtl-workspace/private/tyfza1-build-keys\n",
+             "TYFZA1_SIGNING_KEYS ?= $(TOPDIR)/dl/tyfza1-fit-keys\n")
+replace_once(image,
+             "define Build/tyfza1-ubi-fit\n",
+             "define Build/tyfza1-ubi-fit\n"
+             "\tsh $(TYFZA1_PROJECT)/scripts/prepare-signing-keys.sh $(TYFZA1_SIGNING_KEYS)\n")
+replace_once(image,
+             "  DEVICE_PACKAGES := kmod-rtl-ax-ap tyfza1-pon-control",
+             "  DEVICE_PACKAGES := tyfza1-runtime-firmware kmod-rtl-ax-ap tyfza1-pon-control")
+
+# --- package/Makefile: the kmod repository hook needs the helper directory ---
+replace_once(tree / "package/Makefile",
+             "ifneq ($(TYFZA1_PROJECT),)\n",
+             f"TYFZA1_PROJECT ?= {HELPERS}\n"
+             "ifneq ($(TYFZA1_PROJECT),)\n")
+
+# --- scripts/feeds: the feeds are separate repositories, so their patches are
+# reapplied after every update instead of being committed ---
+feeds = tree / "scripts/feeds"
+replace_once(feeds,
+             "\tforeach my $name (@index_feeds) {\n",
+             "\t# TYFZA1 port: apply the port's feed patches before indexing.\n"
+             "\tif (not $opts{i} and -d 'feeds/packages' and -d 'feeds/luci') {\n"
+             "\t\tsystem(\"sh $ENV{TOPDIR}/target/linux/rtl9617c/tyfza1-port/scripts/apply-feed-patches.sh\") == 0 or do {\n"
+             "\t\t\twarn \"failed to apply the TYFZA1 feed patches\\n\";\n"
+             "\t\t\t$failed=1;\n"
+             "\t\t};\n"
+             "\t}\n"
+             "\tforeach my $name (@index_feeds) {\n")
+
+# --- feeds.conf.default: the port pins packages and luci; the port's feed
+# patches only apply to those commits ---
+MIRRORS = {
+    "https://git.openwrt.org/feed/packages.git": "https://github.com/openwrt/packages.git",
+    "https://git.openwrt.org/project/luci.git": "https://github.com/openwrt/luci.git",
+}
+lines = ["# packages and luci are pinned by PonWRT-TYFZA1; its feed patches under",
+         "# target/linux/rtl9617c/tyfza1-port/ apply to exactly these commits."]
+for line in (helpers / "port/feeds.conf").read_text(encoding="utf-8").splitlines():
+    line = line.split("#", 1)[0].strip()
+    if line:
+        kind, name, location = line.split()
+        repository, commit = location.split("^", 1)
+        lines.append(f"{kind} {name} {MIRRORS.get(repository, repository)}^{commit}")
+lines.append("src-git routing https://github.com/openwrt/routing.git")
+lines.append("src-git telephony https://github.com/openwrt/telephony.git")
+lines.append("src-git video https://github.com/openwrt/video.git")
+(tree / "feeds.conf.default").write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+
+# --- seed config: what build.sh and sync-overlay.sh write to .config ---
+def option_of(line):
+    selected = re.fullmatch(r"(CONFIG_[^=]+)=.*", line)
+    disabled = re.fullmatch(r"# (CONFIG_\S+) is not set", line)
+    return (selected or disabled)[1] if (selected or disabled) else None
+
+
+config = []
+for line in (helpers / "port/configs/tyfza1-boot.config").read_text(encoding="utf-8").splitlines():
+    config.append(line)
+
+
+def drop(option):
+    config[:] = [line for line in config if option_of(line) != option]
+
+
+for option in ("CONFIG_VERSIONOPT", "CONFIG_VERSION_NUMBER", "CONFIG_VERSION_REPO",
+               "CONFIG_SIGNED_PACKAGES", "CONFIG_SIGN_EACH_PACKAGE"):
+    drop(option)
+config += [f'CONFIG_VERSION_NUMBER="{version}"', "CONFIG_VERSIONOPT=y",
+           'CONFIG_VERSION_REPO="https://downloads.openwrt.org/snapshots"',
+           "CONFIG_SIGNED_PACKAGES=y", "CONFIG_SIGN_EACH_PACKAGE=y"]
+for setting in (helpers / "port/configs/tyfza1-compat.config").read_text(encoding="utf-8").splitlines():
+    selected = re.fullmatch(r"(CONFIG_PACKAGE_[^=]+)=([ymn])", setting)
+    disabled = re.fullmatch(r"# (CONFIG_PACKAGE_\S+) is not set", setting)
+    if selected:
+        if selected[2] == "m" and any(line == selected[1] + "=y" for line in config):
+            continue
+        drop(selected[1])
+    elif disabled:
+        drop(disabled[1])
+    else:
+        continue
+    config.append(setting)
+# build.sh selects the host LLVM for BPF when /usr/lib/llvm-18 exists.
+if not any(re.fullmatch(r"CONFIG_BPF_TOOLCHAIN_\w+=y", line) for line in config):
+    drop("CONFIG_DEVEL")
+    config += ["CONFIG_DEVEL=y", "CONFIG_BPF_TOOLCHAIN_HOST=y",
+               'CONFIG_BPF_TOOLCHAIN_HOST_PATH="/usr/lib/llvm-18"']
+(helpers / "tyfza1.config").write_text("\n".join(config) + "\n", encoding="utf-8")
+
+# --- provenance ---
+(helpers / "PROVENANCE").write_text(
+    f"openwrt {sys.argv[2]}\nponwrt-tyfza1 {port_commit}\nversion {version}\n", encoding="utf-8")
+print(f"seed config: {len(config)} lines; feeds: {len(lines) - 2} feeds")
