@@ -1,0 +1,19 @@
+#!/bin/sh /etc/rc.common
+# Copyright (C) 2006 OpenWrt.org
+
+START=95
+boot() {
+	if mount_root done && [ ! -e /tmp/sysupgrade-restore-failed ]; then
+		sync
+		rm -f /sysupgrade.tgz /tmp/sysupgrade.tar && sync
+	fi
+
+	# process user commands
+	[ -f /etc/rc.local ] && {
+		sh /etc/rc.local
+	}
+
+	# set leds to normal state
+	. /etc/diag.sh
+	set_state done
+}

@@ -1,0 +1,7 @@
+# packages and luci are pinned by PonWRT-TYFZA1; its feed patches under
+# target/linux/rtl9617c/tyfza1-port/ apply to exactly these commits.
+src-git packages https://github.com/openwrt/packages.git^db09fc6eebf41ba0498c73e8c9c6df9088d79435
+src-git luci https://github.com/openwrt/luci.git^86d1549227ffef9cf60418583b7b4b9b0b06bc08
+src-git routing https://github.com/openwrt/routing.git
+src-git telephony https://github.com/openwrt/telephony.git
+src-git video https://github.com/openwrt/video.git
