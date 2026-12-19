@@ -26,11 +26,20 @@ define Package/tyfza1-runtime-firmware/description
   it is read from the device.
 endef
 
+define Build/Prepare
+	rm -rf $(PKG_BUILD_DIR)
+	mkdir -p $(PKG_BUILD_DIR)
+	$(TAR) -C $(PKG_BUILD_DIR) -xzf $(DL_DIR)/$(PKG_SOURCE)
+endef
+
 define Build/Compile
 endef
 
 # The vendor files keep their own licence and are not committed here: the
 # bundle is fetched and hash-checked at download time, like other firmware.
+# It lists lib/ and two documentation files at its root, with no wrapper
+# directory, so the default unpack would extract it next to the build
+# directory instead of into it.
 define Package/tyfza1-runtime-firmware/install
 	$(INSTALL_DIR) $(1)/lib/firmware/realtek
 	$(CP) $(PKG_BUILD_DIR)/lib/firmware/realtek/. $(1)/lib/firmware/realtek/

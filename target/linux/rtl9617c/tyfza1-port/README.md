@@ -3,7 +3,7 @@
 This repository is [openwrt/openwrt](https://github.com/openwrt/openwrt) `main`
 at the commit pinned by [PonWRT-TYFZA1](https://github.com/LeoooChen/PonWRT-TYFZA1),
 with that port applied as ordinary commits, so a plain `make` builds the
-Tianyi TYFZA1 (Realtek RTL9617C) firmware. `PROVENANCE` next to this file
+Tianyi TYFZA1 (Realtek RTL9617C) firmware. `target/linux/rtl9617c/tyfza1-port/PROVENANCE`
 lists the two upstream commits.
 
 The port itself is a layer of patches, an overlay and scripts that its
@@ -39,15 +39,13 @@ produce:
 
 ## Building
 
+The seed config is `target/linux/rtl9617c/tyfza1-port/tyfza1.config`: the
+port's own configuration for the TYFZA1, as its build scripts write it.
+
 ```sh
 cp target/linux/rtl9617c/tyfza1-port/tyfza1.config .config
-```
-
-The seed config is that file: the port's own configuration for the TYFZA1,
-as its build scripts write it. Then:
-
-```sh
-./scripts/feeds update -a && ./scripts/feeds install -a
+./scripts/feeds update -a
+./scripts/feeds install -a
 make defconfig
 make download -j"$(nproc)"
 make -j"$(nproc)"
@@ -57,26 +55,35 @@ The host needs Clang and LLVM 18 with `lld` (BPF programs, via
 `CONFIG_BPF_TOOLCHAIN_HOST_PATH`), Rust with the `aarch64-unknown-linux-musl`
 target (the OMCI engine of `tyfza1-pon-control`), `u-boot-tools` for `mkimage`
 with signing support, and `device-tree-compiler` for `fdtget`.
-`.github/workflows/build.yml` has the complete dependency list and is the
-acceptance build.
+`.github/actions/acceptance` has the complete dependency list.
 
 ## Updating
 
-The `generator` branch holds the script that creates this tree from one
-PonWRT-TYFZA1 commit. Run it again for a new port commit and replace or add
-to `master` as you prefer; every file it writes is deterministic, and it stops
-when an upstream change makes one of its edits ambiguous.
+`master` is generated; nothing is ever merged into it. To follow a new
+PonWRT-TYFZA1 commit, run **Update from upstream** under Actions and give the
+branch, tag or commit to apply. The workflow generates the tree with the
+`generator` branch, builds it, and only then advances `master`. It stops with a
+message when `master` already holds that upstream state, and it fails without
+touching `master` when an upstream change makes one of the generator's edits
+ambiguous or the tree does not build. Builds that track `master` pick the new
+commit up on their next run. A push from the workflow does not start **Build
+firmware** again, because the update run already is that build.
 
 ## The generator branch
 
-`master` is generated. This branch holds what generates it:
+`generator` holds what produces `master`:
 
-- `flatten.sh` builds a new tree from one PonWRT-TYFZA1 commit and one
+- `flatten.sh` builds a new tree from one PonWRT-TYFZA1 checkout and one
   `luci-theme-argon` checkout.
-- `publish.sh` turns that tree into the next `master` commit.
+- `publish.sh` puts that tree into the next commit on `master`.
 - `edits.py` holds every edit to upstream files, the feed list and the seed
   config; it stops when an anchor no longer matches.
-- `tree/` holds the files this repository adds on its own.
+- `tree/` holds the files this repository adds on its own, including the
+  workflows.
+
+When **Update from upstream** stops at an anchor, update `edits.py` on this
+branch for the new upstream layout and run the workflow again. The same steps
+from a shell with Git, rsync and Python 3:
 
 ```sh
 GIT_AUTHOR_NAME=... GIT_COMMITTER_NAME=... sh flatten.sh port argon work

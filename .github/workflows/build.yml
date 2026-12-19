@@ -18,38 +18,7 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           persist-credentials: false
-      - name: Install build dependencies
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends \
-            build-essential bison clang cmake curl device-tree-compiler file flex \
-            g++-multilib gawk gcc-multilib gettext git help2man jq libelf-dev libfuse-dev \
-            libgmp-dev libmpc-dev libmpfr-dev libncurses-dev libssl-dev libtool-bin lld llvm \
-            ninja-build p7zip-full patch pkgconf protobuf-compiler python3 python3-dev \
-            python3-pyelftools python3-setuptools qemu-utils rsync squashfs-tools subversion \
-            swig time u-boot-tools unzip wget xsltproc xz-utils zlib1g-dev zstd
-          rustup target add aarch64-unknown-linux-musl
-      - name: Configure
-        run: |
-          cp target/linux/rtl9617c/tyfza1-port/tyfza1.config .config
-          ./scripts/feeds update -a
-          ./scripts/feeds install -a
-          make defconfig
-          for package in tyfza1-runtime-firmware luci-theme-argon luci-app-tyfza1-pon; do
-            grep -qx "CONFIG_PACKAGE_$package=y" .config || { echo "Missing after defconfig: $package"; exit 1; }
-          done
-          # Parses the Makefiles and checks the host before anything is built.
-          make prereq
-      - name: Download
-        run: make download -j"$(nproc)"
-      - name: Build
-        run: |
-          set -o pipefail
-          make -j"$(nproc)" 2>&1 | tee build.log || {
-            status=$?
-            make -j1 V=s 2>&1 | tee build-serial.log
-            exit "$status"
-          }
+      - uses: ./.github/actions/acceptance
       - name: Upload firmware
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02

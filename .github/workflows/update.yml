@@ -1,0 +1,92 @@
+name: Update from upstream
+# Applies one PonWRT-TYFZA1 commit with the generator branch, proves that the
+# resulting tree builds, and only then advances master. Nothing here merges
+# code: a new upstream state is generated from scratch every time.
+on:
+  workflow_dispatch:
+    inputs:
+      port_ref:
+        description: PonWRT-TYFZA1 branch, tag or commit to apply
+        type: string
+        required: true
+        default: main
+permissions:
+  contents: write
+concurrency:
+  group: update-from-upstream
+  cancel-in-progress: false
+jobs:
+  update:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 400
+    defaults:
+      run:
+        shell: bash
+    env:
+      GIT_AUTHOR_NAME: github-actions[bot]
+      GIT_AUTHOR_EMAIL: 41898282+github-actions[bot]@users.noreply.github.com
+      GIT_COMMITTER_NAME: github-actions[bot]
+      GIT_COMMITTER_EMAIL: 41898282+github-actions[bot]@users.noreply.github.com
+      GIT_TERMINAL_PROMPT: "0"
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - name: Fetch the port and the generator
+        env:
+          PORT_REF: ${{ inputs.port_ref }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/generator"
+          git fetch --quiet origin generator
+          git archive --format=tar origin/generator | tar -x -C "$RUNNER_TEMP/generator"
+          git init -q "$RUNNER_TEMP/port"
+          git -C "$RUNNER_TEMP/port" remote add origin https://github.com/LeoooChen/PonWRT-TYFZA1.git
+          git -C "$RUNNER_TEMP/port" fetch -q --depth=1 origin "$PORT_REF"
+          git -C "$RUNNER_TEMP/port" checkout -q --detach FETCH_HEAD
+          git -C "$RUNNER_TEMP/port" log --format='Applying PonWRT-TYFZA1 %H %s' -1
+          read -r url commit < <(python3 -c 'import json, sys; a = json.load(open(sys.argv[1]))["luci_theme_argon"]; print(a["url"], a["commit"])' \
+            "$RUNNER_TEMP/port/port/sources.lock.json")
+          git init -q "$RUNNER_TEMP/argon"
+          git -C "$RUNNER_TEMP/argon" fetch -q --depth=1 "$url" "$commit"
+          git -C "$RUNNER_TEMP/argon" checkout -q --detach FETCH_HEAD
+      - name: Generate the tree
+        id: generate
+        run: |
+          set -euo pipefail
+          sh "$RUNNER_TEMP/generator/flatten.sh" "$RUNNER_TEMP/port" "$RUNNER_TEMP/argon" "$RUNNER_TEMP/work"
+          published=$(git rev-parse 'HEAD^{tree}')
+          generated=$(git -C "$RUNNER_TEMP/work" rev-parse 'HEAD^{tree}')
+          if [ "$published" = "$generated" ]; then
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+            echo "Master already holds this upstream state." >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+            {
+              echo "Master moves to a new tree."
+              echo '```'
+              git -C "$RUNNER_TEMP/work" log --format=%B -1
+              echo '```'
+            } >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - name: Acceptance build
+        if: steps.generate.outputs.changed == 'true'
+        uses: ./.github/actions/acceptance
+        with:
+          source: ${{ runner.temp }}/work
+      - name: Publish
+        if: steps.generate.outputs.changed == 'true'
+        run: |
+          set -euo pipefail
+          sh "$RUNNER_TEMP/generator/publish.sh" "$RUNNER_TEMP/work" "$GITHUB_WORKSPACE" "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git"
+          git push origin master
+          echo "Published $(git log --format='%h %s' -1)" >> "$GITHUB_STEP_SUMMARY"
+      - name: Upload build logs
+        if: failure() && steps.generate.outputs.changed == 'true'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: update-build-logs
+          path: |
+            ${{ runner.temp }}/work/build.log
+            ${{ runner.temp }}/work/build-serial.log
+            ${{ runner.temp }}/work/target/linux/rtl9617c/tyfza1-port/PROVENANCE
+          if-no-files-found: warn
+          retention-days: 14
