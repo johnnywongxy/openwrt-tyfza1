@@ -127,6 +127,20 @@ if not any(re.fullmatch(r"CONFIG_BPF_TOOLCHAIN_\w+=y", line) for line in config)
     drop("CONFIG_DEVEL")
     config += ["CONFIG_DEVEL=y", "CONFIG_BPF_TOOLCHAIN_HOST=y",
                'CONFIG_BPF_TOOLCHAIN_HOST_PATH="/usr/lib/llvm-18"']
+# "make defconfig" drops options this OpenWrt no longer defines; the port's
+# config still lists some. Leave them out, so every line of the seed is one
+# the tree can honour. Packages and target options come from feeds and target
+# files outside this check.
+defined = set()
+for path in tree.rglob("*"):
+    if path.is_file() and path.suffix.lower() == ".in" and ".git" not in path.parts:
+        defined.update(re.findall(r"(?m)^\s*(?:menu)?config\s+([A-Z0-9_]+)", path.read_text(encoding="utf-8", errors="replace")))
+stale = [line for line in config
+         if (option := option_of(line)) and not option.startswith(("CONFIG_PACKAGE_", "CONFIG_TARGET_"))
+         and option[7:] not in defined]
+config = [line for line in config if line not in stale]
+if stale:
+    print("left out options the tree does not define: " + ", ".join(option_of(line) for line in stale))
 (helpers / "tyfza1.config").write_text("\n".join(config) + "\n", encoding="utf-8")
 
 # --- provenance ---
