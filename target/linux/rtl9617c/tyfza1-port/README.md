@@ -66,3 +66,20 @@ The `generator` branch holds the script that creates this tree from one
 PonWRT-TYFZA1 commit. Run it again for a new port commit and replace or add
 to `master` as you prefer; every file it writes is deterministic, and it stops
 when an upstream change makes one of its edits ambiguous.
+
+## The generator branch
+
+`master` is generated. This branch holds what generates it:
+
+- `flatten.sh` builds a new tree from one PonWRT-TYFZA1 commit and one
+  `luci-theme-argon` checkout.
+- `publish.sh` turns that tree into the next `master` commit.
+- `edits.py` holds every edit to upstream files, the feed list and the seed
+  config; it stops when an anchor no longer matches.
+- `tree/` holds the files this repository adds on its own.
+
+```sh
+GIT_AUTHOR_NAME=... GIT_COMMITTER_NAME=... sh flatten.sh port argon work
+sh publish.sh work publish https://github.com/johnnywongxy/openwrt-tyfza1.git
+git -C publish push origin master
+```

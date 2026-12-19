@@ -7,6 +7,9 @@
 
 curdir:=package
 
+# FIT signing and the embedded kmod repository helpers live inside this tree.
+TYFZA1_PROJECT ?= $(TOPDIR)/target/linux/rtl9617c/tyfza1-port
+
 include $(INCLUDE_DIR)/feeds.mk
 include $(INCLUDE_DIR)/rootfs.mk
 
@@ -163,7 +166,6 @@ $(curdir)/install: $(TMP_DIR)/.build $(curdir)/merge $(curdir)/merge-index
 ifneq ($(CONFIG_USE_APK),)
 	$(eval ROOTFS_KEY:=$(call rootfs_cache_key,$(APK_INSTALL_ARGS)))
 	$(if $(filter $(ROOTFS_KEY),$(shell cat $(ROOTFS_CACHE)/key 2>/dev/null)),$(rootfs_cache_restore),$(apk_install_rootfs))
-TYFZA1_PROJECT ?= $(TOPDIR)/target/linux/rtl9617c/tyfza1-port
 ifneq ($(TYFZA1_PROJECT),)
 	sh "$(TYFZA1_PROJECT)/scripts/embed_kmods.sh" "$(TOPDIR)" "$(TARGET_DIR)" "$(PACKAGE_INDEX_FILE)" "$(BUILD_KEY_APK_SEC)"
 endif

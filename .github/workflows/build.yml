@@ -38,6 +38,8 @@ jobs:
           for package in tyfza1-runtime-firmware luci-theme-argon luci-app-tyfza1-pon; do
             grep -qx "CONFIG_PACKAGE_$package=y" .config || { echo "Missing after defconfig: $package"; exit 1; }
           done
+          # Parses the Makefiles and checks the host before anything is built.
+          make prereq
       - name: Download
         run: make download -j"$(nproc)"
       - name: Build
