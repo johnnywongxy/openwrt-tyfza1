@@ -1,0 +1,6 @@
+# PonWRT-TYFZA1's release workflow compiles the OMCI engine of
+# tyfza1-pon-control with this toolchain.
+[toolchain]
+channel = "1.96.1"
+targets = ["aarch64-unknown-linux-musl"]
+profile = "minimal"
