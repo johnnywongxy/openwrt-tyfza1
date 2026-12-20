@@ -7,3 +7,10 @@ define FeedSourcesAppendAPK
 		$(foreach feed,base luci packages routing telephony video,echo 'https://downloads.openwrt.org/snapshots/packages/aarch64_cortex-a53/$(feed)/packages.adb';) \
 	) > $(1)
 endef
+
+
+# The port installs the subscriber configuration with mode 0600; git cannot
+# store a file mode, so base-files restores it.
+define Package/base-files/install-target
+	chmod 0600 $(1)/etc/config/pon
+endef
