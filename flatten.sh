@@ -114,6 +114,10 @@ cp "$PORT"/port/luci-patches/*.patch "$HELPERS/port/luci-patches/"
 
 # Files maintained by this generator, then the edits to upstream files.
 rsync -a "$GEN/tree/" "$OUT/"
+# Every file of tree/ is data in the generator repository. A generator copied
+# from a mounted Windows drive reports them all executable, and the tree would
+# differ from the one the workflow generates.
+(cd "$GEN" && find tree -type f) | while IFS= read -r file; do chmod 644 "$OUT/${file#tree/}"; done
 cp "$GEN/README.md" "$HELPERS/README.md"
 chmod 755 "$HELPERS/scripts/apply-feed-patches.sh" "$HELPERS/scripts/prepare-signing-keys.sh" \
     "$HELPERS/port/scripts/apply-luci-patches.sh"
