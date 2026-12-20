@@ -45,6 +45,10 @@ git -C "$OUT" remote add origin https://github.com/openwrt/openwrt.git
 git -C "$OUT" fetch -q --depth=1 origin "$BASE"
 git -C "$OUT" checkout -q -b master FETCH_HEAD
 
+# The base tree brings OpenWrt's own workflows, templates and funding links.
+# They belong to openwrt/openwrt, so they leave before tree/ adds ours.
+git -C "$OUT" rm -rq .github
+
 # What port/scripts/apply-openwrt-patches.sh and sync-overlay.sh do.
 for change in "$PORT"/port/openwrt-patches/*.patch; do
     git -C "$OUT" apply --check "$change"
