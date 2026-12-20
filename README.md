@@ -19,7 +19,10 @@ produce:
   package Makefiles call. They keep the directory layout of the port so the
   scripts are unchanged;
 - `package/tyfza1-runtime-firmware`, which downloads the vendor firmware the
-  port extracts from the stock image.
+  port extracts from the stock image;
+- `rust-toolchain.toml`, the Rust toolchain and target the port's release
+  workflow pins. `tyfza1-pon-control` takes the first `cargo` on `PATH`, so the
+  pin has to be in the tree for every build to compile its OMCI engine alike.
 
 ## What is not committed
 
@@ -47,13 +50,14 @@ cp target/linux/rtl9617c/tyfza1-port/tyfza1.config .config
 ./scripts/feeds update -a
 ./scripts/feeds install -a
 make defconfig
+rustup show active-toolchain >/dev/null 2>&1 || rustup toolchain install
 make download -j"$(nproc)"
 make -j"$(nproc)"
 ```
 
 The host needs Clang and LLVM 18 with `lld` (BPF programs, via
-`CONFIG_BPF_TOOLCHAIN_HOST_PATH`), Rust with the `aarch64-unknown-linux-musl`
-target (the OMCI engine of `tyfza1-pon-control`), `u-boot-tools` for `mkimage`
+`CONFIG_BPF_TOOLCHAIN_HOST_PATH`), the Rust toolchain of `rust-toolchain.toml`
+(the OMCI engine of `tyfza1-pon-control`), `u-boot-tools` for `mkimage`
 with signing support, and `device-tree-compiler` for `fdtget`.
 `.github/actions/acceptance` has the complete dependency list.
 
@@ -76,8 +80,8 @@ firmware** again, because the update run already is that build.
 - `flatten.sh` builds a new tree from one PonWRT-TYFZA1 checkout and one
   `luci-theme-argon` checkout.
 - `publish.sh` puts that tree into the next commit on `master`.
-- `edits.py` holds every edit to upstream files, the feed list and the seed
-  config; it stops when an anchor no longer matches.
+- `edits.py` holds every edit to upstream files, the feed list, the seed
+  config and `rust-toolchain.toml`; it stops when an anchor no longer matches.
 - `tree/` holds the files this repository adds on its own, including the
   workflows.
 

@@ -117,7 +117,7 @@ rsync -a "$GEN/tree/" "$OUT/"
 cp "$GEN/README.md" "$HELPERS/README.md"
 chmod 755 "$HELPERS/scripts/apply-feed-patches.sh" "$HELPERS/scripts/prepare-signing-keys.sh" \
     "$HELPERS/port/scripts/apply-luci-patches.sh"
-python3 "$GEN/edits.py" "$OUT" "$BASE" "$PORT_COMMIT" "$VERSION"
+python3 "$GEN/edits.py" "$OUT" "$BASE" "$PORT_COMMIT" "$VERSION" "$PORT"
 PORT_SHORT=$(printf '%s' "$PORT_COMMIT" | cut -c1-10)
 
 # OpenWrt's .gitignore also matches files it tracks itself; nothing on disk

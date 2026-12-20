@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: GPL-2.0-only
 """Apply the maintained edits to the flattened tree and write its seed config.
 
-Usage: edits.py <tree> <openwrt-commit> <port-commit> <version>
+Usage: edits.py <tree> <openwrt-commit> <port-commit> <version> <port-checkout>
 Every replacement below must match exactly once, so a changed upstream file
 stops the generator instead of producing a silently different tree.
 """
@@ -53,6 +53,22 @@ replace_once(target / "base-files.mk",
              "define Package/base-files/install-target\n"
              "\tchmod 0600 $(1)/etc/config/pon\n"
              "endef\n")
+
+# --- rust-toolchain.toml: the port's release workflow compiles the Rust part of
+# tyfza1-pon-control with one pinned toolchain. The package takes the first cargo
+# on PATH, so without the pin in the tree every build follows the rustup default. ---
+workflow = (Path(sys.argv[5]) / ".github/workflows/build-release.yml").read_text(encoding="utf-8")
+channels = set(re.findall(r"(?m)^\s*rustup toolchain install (\S+) --profile", workflow))
+targets = set(re.findall(r"rustup target add --toolchain \S+ (\S+)", workflow))
+if len(channels) != 1 or not targets:
+    raise SystemExit("the port's release workflow no longer pins one Rust toolchain")
+(tree / "rust-toolchain.toml").write_text(
+    "# PonWRT-TYFZA1's release workflow compiles the OMCI engine of\n"
+    "# tyfza1-pon-control with this toolchain.\n"
+    "[toolchain]\n"
+    f'channel = "{channels.pop()}"\n'
+    f"targets = [{', '.join(f'"{target}"' for target in sorted(targets))}]\n"
+    'profile = "minimal"\n', encoding="utf-8")
 
 # --- package/Makefile: the kmod repository hook inside the install recipe needs
 # the helper directory. The default must stay outside the recipe. ---
