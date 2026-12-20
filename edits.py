@@ -41,6 +41,19 @@ replace_once(image,
              "  DEVICE_PACKAGES := kmod-rtl-ax-ap tyfza1-pon-control",
              "  DEVICE_PACKAGES := tyfza1-runtime-firmware kmod-rtl-ax-ap tyfza1-pon-control")
 
+# --- base-files.mk: the port installs the subscriber configuration through files/
+# with mode 0600 (port/tools/install_runtime_inputs.py); git cannot store a mode. ---
+replace_once(target / "base-files.mk",
+             "\t) > $(1)\nendef\n",
+             "\t) > $(1)\nendef\n"
+             "\n"
+             "\n"
+             "# The port installs the subscriber configuration with mode 0600; git cannot\n"
+             "# store a file mode, so base-files restores it.\n"
+             "define Package/base-files/install-target\n"
+             "\tchmod 0600 $(1)/etc/config/pon\n"
+             "endef\n")
+
 # --- package/Makefile: the kmod repository hook inside the install recipe needs
 # the helper directory. The default must stay outside the recipe. ---
 package_makefile = (tree / "package/Makefile").read_text(encoding="utf-8")
